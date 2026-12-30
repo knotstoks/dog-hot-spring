@@ -62,14 +62,8 @@ public class DWorld : ScriptableObject, IDataImport
             return;
         }
 
-        if (s_loadedData.Data == null)
-        {
-            s_loadedData.Data = new();
-        }
-        else
-        {
-            s_loadedData.Data.Clear();
-        }
+        var imported = new List<WorldData>();
+        var byId = new Dictionary<int, WorldData>();
 
         // special handling for shape parameter and percentage
         var pattern = @"[{}""]";
@@ -83,35 +77,53 @@ public class DWorld : ScriptableObject, IDataImport
         for (var i = 0; i < lines.Length; i++)
         {
             // Comment and Header
-            if (lines[i][0].Equals('#') || lines[i][0].Equals('$'))
-            {
-                continue;
-            }
-
-            // Empty line
-            var trimLine = lines[i].Trim();
-            var testList = trimLine.Split('\t');
-            if (testList.Length == 1 && string.IsNullOrEmpty(testList[0]))
+            if (string.IsNullOrWhiteSpace(lines[i]) || lines[i][0] == '#' || lines[i][0] == '$')
             {
                 continue;
             }
 
             // Split
             var paramList = lines[i].Split('\t');
+            if (paramList.Length < 3)
+            {
+                throw new FormatException($"Invalid DWorld row {i + 1}. Include the ID and level columns.");
+            }
+
             for (var j = 0; j < paramList.Length; j++)
             {
                 paramList[j] = paramList[j].Trim();
             }
 
-            // New item
+            // Keep legacy C values. Linked rows are authored entirely in E:O,
+            // even when C is blank or its formula only covers E:N.
+            var level = paramList[2];
+            if (paramList.Length >= 15 && (level.Length == 0 || paramList[14].Length > 0))
+            {
+                if (!int.TryParse(paramList[4], out var height) || !int.TryParse(paramList[5], out var width))
+                {
+                    throw new FormatException($"Missing grid dimensions on row {i + 1}.");
+                }
+
+                ProjectRuntime.Level.BathLinkSaveData.Parse(paramList[14], height, width);
+                level = string.Join(",", paramList, 4, 11);
+            }
+
+            if (string.IsNullOrEmpty(level))
+            {
+                throw new FormatException($"Missing level data on row {i + 1}. Include columns A through O.");
+            }
+
             var worldData = new WorldData
             {
                 WorldId = CommonUtil.ConvertToInt32(paramList[1]),
-                ParsedLevel = paramList[2],
+                ParsedLevel = level,
             };
-            s_loadedData.Data.Add(worldData);
+            byId.Add(worldData.WorldId, worldData);
+            imported.Add(worldData);
         }
 
+        s_loadedData.Data = imported;
+        s_cachedDataDict = byId;
         CommonUtil.SaveScriptableObject(s_loadedData);
     }
 #endif

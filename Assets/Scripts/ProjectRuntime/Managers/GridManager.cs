@@ -135,6 +135,7 @@ namespace ProjectRuntime.Managers
             this._dWorld = DWorld.GetDataById(worldId).Value;
 
             var levelData = this.ParseLevelSaveData(this._dWorld.ParsedLevel);
+            var baths = new Dictionary<Vector2Int, BathSlideTile>();
 
             await UniTask.WaitUntil(() => CameraManager.Instance != null);
             CameraManager.Instance.SetCameraScale(levelData.GridHeight);
@@ -202,6 +203,7 @@ namespace ProjectRuntime.Managers
                 tileObject.transform.localPosition = tilePos + offset;
 
                 tile.Init(bathSlideTile.TileId, bathSlideTile.TileColor, bathSlideTile.DropsLeft, 0, false, AxisAlignEnum.BOTH, 0);
+                baths[bathSlideTile.TileYX] = tile;
             }
 
             // Create Animals
@@ -248,6 +250,7 @@ namespace ProjectRuntime.Managers
                 iceTileObject.transform.localPosition = tilePos + offset;
 
                 iceTile.Init(iceTileData.TileId, iceTileData.TileColor, iceTileData.DropsLeft, iceTileData.IceCracksLeft, false, AxisAlignEnum.BOTH, 0);
+                baths[iceTileData.TileYX] = iceTile;
             }
 
             // Create Empty Tiles
@@ -283,6 +286,7 @@ namespace ProjectRuntime.Managers
                 tileObject.transform.localPosition = tilePos + offset;
 
                 tile.Init(axisAlignTile.TileId, axisAlignTile.TileColor, axisAlignTile.DropsLeft, 0, false, axisAlignTile.AxisAlignEnum, 0);
+                baths[axisAlignTile.TileYX] = tile;
             }
 
             foreach (var fogTileData in levelData.FogTileSaveDatas)
@@ -298,6 +302,17 @@ namespace ProjectRuntime.Managers
                 fogTileObject.transform.localPosition = tilePos + offset;
 
                 fogTile.Init(fogTileData.TileId, fogTileData.TileColor, fogTileData.DropsLeft, 0, false, AxisAlignEnum.BOTH, fogTileData.FogDropsLeft);
+                baths[fogTileData.TileYX] = fogTile;
+            }
+
+            foreach (var link in levelData.BathLinks)
+            {
+                if (!baths.TryGetValue(link.FirstYX, out var first) || !baths.TryGetValue(link.SecondYX, out var second))
+                {
+                    throw new FormatException($"World {worldId} has no bath at one of {link.FirstYX}, {link.SecondYX}.");
+                }
+
+                first.LinkWith(second);
             }
 
 			foreach (var wallTile in this._wallTileList)
@@ -439,7 +454,8 @@ namespace ProjectRuntime.Managers
                     CommonUtil.ConvertToInt32(fogTileSplit[4]), CommonUtil.ConvertToInt32(fogTileSplit[5])));
             }
 
-            return new LevelSaveData(gridHeight, gridWidth, lockedTiles, slideTiles, animals, queueTiles, iceTiles, emptyTiles, axisAlignTiles, fogTiles);
+            var links = BathLinkSaveData.Parse(stringSplit.Length > 10 ? stringSplit[10] : string.Empty, gridHeight, gridWidth);
+            return new LevelSaveData(gridHeight, gridWidth, lockedTiles, slideTiles, animals, queueTiles, iceTiles, emptyTiles, axisAlignTiles, fogTiles, links);
         }
 
         public QueueTileDirection ParseQueueTileDirectionString(string s)
@@ -508,18 +524,6 @@ namespace ProjectRuntime.Managers
             if (BathSlideTile.CurrentDraggedTile == null)
             {
                 return;
-            }
-
-			// Remove highlight for everything
-			for (var rowY = 1; rowY < this._finalGridHeight - 1; rowY++)
-            {
-                for (var colX = 1; colX < this._finalGridWidth - 1; colX++)
-                {
-                    if (this.Tiles[rowY, colX])
-                    {
-                        this.Tiles[rowY, colX].UnhighlightTile();
-                    }
-                }
             }
 
             var tileShape = tile.TileShape;

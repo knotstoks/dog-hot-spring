@@ -194,14 +194,16 @@ namespace ProjectRuntime.UI.Panels
             var usdm = UserSaveDataManager.Instance;
 
             this.SettingsButton.gameObject.SetActive(true);
-            this.CinematicButton.gameObject.SetActive(true);
-            this.WatchCinematicSignifier.SetActive(!usdm.HasSeenStory(this._currentAreaIdx + 1));
+            var hasStory = DStory.GetDataById(this._currentAreaIdx + 1).HasValue;
+            var needsStory = hasStory && !usdm.HasSeenStory(this._currentAreaIdx + 1);
+            this.CinematicButton.gameObject.SetActive(hasStory);
+            this.WatchCinematicSignifier.SetActive(needsStory);
             
             var currentWorldProgress = usdm.GetCurrentWorldProgress();
             var firstLevelShown = this._currentAreaIdx * 10 + 1;
             for (var i = 0; i < 10; i++)
             {
-                var isActive = usdm.HasSeenStory(this._currentAreaIdx + 1)
+                var isActive = !needsStory
                     && currentWorldProgress >= firstLevelShown + i - 1;
                 this.LevelSelectButtons[i].image.sprite = isActive
                     ? this.ActiveButtonSprite

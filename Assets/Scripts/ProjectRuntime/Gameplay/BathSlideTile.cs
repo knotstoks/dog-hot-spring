@@ -90,7 +90,11 @@ namespace ProjectRuntime.Gameplay
         private PointerEventData _currentEventData = null;
         private readonly float _slowDownAmount = 0.1f;
         private readonly float _dragSpeed = 0.2f;
-        private static Vector2Int s_lastDragTileYX; // Previous frame's tile position
+        private Vector2Int? _lastDragCell;
+        private readonly List<RaycastHit2D> _hits = new();
+        private BathSlideTile _partner;
+        private Vector2Int _partnerOffset;
+        private GameObject _chain;
 
         private List<BoxCollider2D> _myColliders;
         private int _dropsLeft;
@@ -206,260 +210,271 @@ namespace ProjectRuntime.Gameplay
             this.DropsLeftTMP.text = this._dropsLeft.ToString();
         }
 
+        public void LinkWith(BathSlideTile partner)
+        {
+            if (!partner || partner == this || this._partner || partner._partner || this._isEmptyTile || partner._isEmptyTile)
+            {
+                throw new System.InvalidOperationException("A bath can belong to only one pair of distinct coloured baths.");
+            }
+
+            var grid = GridManager.Instance;
+            this._partnerOffset = partner.GetAnchor(grid) - this.GetAnchor(grid);
+            partner._partnerOffset = -this._partnerOffset;
+            this._partner = partner;
+            partner._partner = this;
+            this._chain = partner._chain = BathChain.Create(this, partner, this.SpriteRenderer);
+        }
+
+        private void Unlink()
+        {
+            if (this._chain)
+            {
+                this._chain.SetActive(false);
+                Destroy(this._chain);
+                this._chain = null;
+            }
+
+            if (this._partner)
+            {
+                this._partner._partner = null;
+                this._partner._chain = null;
+                this._partner = null;
+            }
+        }
+
         public void OnPointerDown(PointerEventData eventData)
         {
-            if (!this.CanMove)
+            if (s_currentPointerId != InvalidPointerId || !this.CanMove || (this._partner && !this._partner.CanMove))
             {
                 return;
             }
 
-            if (s_currentPointerId == InvalidPointerId)
+            SoundManager.Instance.PlayAudioPlaybackInfoAsync(this.DragSfx, false, Vector3.zero).Forget();
+            this.TryPunchTile().Forget();
+            if (this._partner)
             {
-                SoundManager.Instance.PlayAudioPlaybackInfoAsync(this.DragSfx, false, Vector3.zero).Forget();
+                this._partner.TryPunchTile().Forget();
+            }
 
-                this.TryPunchTile().Forget();
+            s_currentPointerId = eventData.pointerId;
+            CurrentDraggedTile = this;
+            this._lastDragCell = null;
+            this.ToggleDrops(true);
+        }
 
-                s_currentPointerId = eventData.pointerId;
-                CurrentDraggedTile = this;
-
-                if (this._fogDropsLeft == 0)
-                {
-                    GridManager.Instance.ToggleDropColor(this.TileColor, true);
-                }
+        private void ToggleDrops(bool enabled)
+        {
+            var grid = GridManager.Instance;
+            var sameColor = this._partner && this._partner.TileColor == this.TileColor;
+            grid.ToggleDropColor(this.TileColor, enabled && (this.CanDropIn || (sameColor && this._partner.CanDropIn)));
+            if (this._partner && !sameColor)
+            {
+                grid.ToggleDropColor(this._partner.TileColor, enabled && this._partner.CanDropIn);
             }
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (!this.CanMove)
+            if (CurrentDraggedTile != this || s_currentPointerId != eventData.pointerId)
             {
                 return;
             }
 
-            if (CurrentDraggedTile != null && s_currentPointerId == eventData.pointerId)
+            if (!this._hasStartedDragging)
             {
-                if (!this._hasStartedDragging)
-                {
-                    this._hasStartedDragging = true;
-                    this._dragOffset = this.transform.position - this.GetWorldPosition(eventData);
-                    this._dragOffset.z = 0;
-                }
-
-                this._currentEventData = eventData;
+                this._hasStartedDragging = true;
+                this._dragOffset = this.transform.position - this.GetWorldPosition(eventData);
             }
+
+            this._currentEventData = eventData;
         }
 
         private void OnStartAndUpdateDrag()
         {
-            if (this.TileColor != TileColor.NONE && (!this.CanMove || this._dropsLeft == 0))
+            var delta = this.GetWorldPosition(this._currentEventData) - this.transform.position + this._dragOffset;
+            this.MoveTowardsPointer(delta);
+
+            var grid = GridManager.Instance;
+            var cell = this.GetAnchor(grid);
+            if (cell == this._lastDragCell)
             {
                 return;
             }
 
-            // Do overlap tests
-            var castDirection = this.GetWorldPosition(this._currentEventData) - this.transform.position + this._dragOffset;
-            if (castDirection.magnitude == 0)
+            this._lastDragCell = cell;
+            grid.ResetHighlightsForAllTiles();
+            grid.HighlightBackgroundTilesForTile(this, cell);
+            if (this._partner)
             {
-                return;
+                grid.HighlightBackgroundTilesForTile(this._partner, cell + this._partnerOffset);
             }
-            if (castDirection.magnitude > this._dragSpeed)
-            {
-                castDirection = castDirection.normalized * this._dragSpeed;
-            }
-            RaycastHit2D hit = new();
-            hit.distance = float.MaxValue;
-            foreach (var myCollider in this._myColliders)
-            {
-                var collidersHit = new RaycastHit2D[10];
-                var numHit = myCollider.Cast(castDirection, this._contactFilter, collidersHit, castDirection.magnitude);
+        }
 
-                for (var i = 0; i < numHit; i++)
+        private Vector2Int GetAnchor(GridManager grid)
+        {
+            return grid.GetNearestTileYX(grid.TileContainer.InverseTransformPoint(this.BottomLeftTransform.position));
+        }
+
+        private void MoveTowardsPointer(Vector2 delta)
+        {
+            if (this._axisAlignEnum == AxisAlignEnum.VERTICAL || this._partner?._axisAlignEnum == AxisAlignEnum.VERTICAL)
+            {
+                delta.x = 0f;
+            }
+            if (this._axisAlignEnum == AxisAlignEnum.HORIZONTAL || this._partner?._axisAlignEnum == AxisAlignEnum.HORIZONTAL)
+            {
+                delta.y = 0f;
+            }
+
+            delta = Vector2.ClampMagnitude(delta, this._dragSpeed);
+            // Cast the whole pair, then slide the remaining motion along the closest obstacle.
+            for (var pass = 0; pass < 2 && delta.sqrMagnitude > 0f; pass++)
+            {
+                var hit = new RaycastHit2D { distance = float.MaxValue };
+                this.FindClosestHit(delta, ref hit);
+                if (this._partner)
                 {
-                    if (this._myColliders.Contains(collidersHit[i].collider as BoxCollider2D))
+                    this._partner.FindClosestHit(delta, ref hit);
+                }
+
+                var move = hit.collider ? delta.normalized * Mathf.Max(0f, hit.distance - this._slowDownAmount) : delta;
+                this.transform.position += (Vector3)move;
+                if (this._partner)
+                {
+                    this._partner.transform.position += (Vector3)move;
+                }
+
+                if (!hit.collider)
+                {
+                    return;
+                }
+
+                Physics2D.SyncTransforms();
+                // An axis-locked pair cannot slide along the perpendicular axis.
+                if (delta.x == 0f || delta.y == 0f)
+                {
+                    return;
+                }
+
+                var remainder = delta - move;
+                delta = remainder - hit.normal * Vector2.Dot(remainder, hit.normal);
+            }
+        }
+
+        private void FindClosestHit(Vector2 delta, ref RaycastHit2D closest)
+        {
+            // Both colours become triggers during a linked drag. Each bath still blocks
+            // against the other colour, even when the partner could collect that dog.
+            this._contactFilter.useTriggers = this._partner != null;
+            foreach (var collider in this._myColliders)
+            {
+                collider.Cast(delta, this._contactFilter, this._hits, delta.magnitude);
+                foreach (var hit in this._hits)
+                {
+                    if (hit.distance >= closest.distance || hit.transform.IsChildOf(this.transform)
+                        || (this._partner && hit.transform.IsChildOf(this._partner.transform)))
                     {
                         continue;
                     }
-                    else
+
+                    if (hit.collider.isTrigger)
                     {
-                        if (collidersHit[i].distance < hit.distance)
-                        {
-                            hit = collidersHit[i];
-                        }
-                        break;
-                    }
-                }
-            }
-
-            if (hit.collider == null)
-            {
-                if (this._axisAlignEnum == AxisAlignEnum.HORIZONTAL)
-                {
-                    castDirection.y = 0f;
-                    castDirection.z = 0f;
-                }
-                else if (this._axisAlignEnum == AxisAlignEnum.VERTICAL)
-                {
-                    castDirection.x = 0f;
-                    castDirection.z = 0f;
-                }
-
-                this.transform.position += castDirection;
-            }
-            else
-            {
-                var dist = Mathf.Max(hit.distance - this._slowDownAmount, 0f);
-                var dragVector = castDirection.normalized * dist;
-
-                if (this._axisAlignEnum == AxisAlignEnum.HORIZONTAL)
-                {
-                    dragVector.y = 0f;
-                    dragVector.z = 0f;
-                }
-                else if (this._axisAlignEnum == AxisAlignEnum.VERTICAL)
-                {
-                    dragVector.x = 0f;
-                    dragVector.z = 0f;
-                }
-
-                this.transform.position += dragVector;
-                Physics2D.SyncTransforms();
-
-                var remainderDistance = castDirection.magnitude - dist;
-                castDirection = castDirection.normalized * remainderDistance;
-                var perpendicular = Vector3.Cross(hit.normal, Vector3.back);
-                castDirection = Vector3.Project(castDirection, perpendicular);
-
-                hit = default;
-                hit.distance = float.MaxValue;
-
-                foreach (var myCollider in this._myColliders)
-                {
-                    var collidersHit = new RaycastHit2D[10];
-                    var numHit = myCollider.Cast(castDirection, this._contactFilter, collidersHit, castDirection.magnitude);
-
-                    for (var i = 0; i < numHit; i++)
-                    {
-                        if (this._myColliders.Contains(collidersHit[i].collider as BoxCollider2D))
+                        var animal = hit.collider.GetComponentInParent<AnimalDrop>();
+                        if (!animal || (animal.TileColor == this.TileColor && this.CanDropIn))
                         {
                             continue;
                         }
-                        else
-                        {
-                            if (collidersHit[i].distance < hit.distance)
-                            {
-                                hit = collidersHit[i];
-                            }
-                            break;
-                        }
                     }
+
+                    closest = hit;
                 }
-
-                if (hit.collider == null)
-                {
-                    if (this._axisAlignEnum == AxisAlignEnum.HORIZONTAL)
-                    {
-                        castDirection.y = 0f;
-                        castDirection.z = 0f;
-                    }
-                    else if (this._axisAlignEnum == AxisAlignEnum.VERTICAL)
-                    {
-                        castDirection.x = 0f;
-                        castDirection.z = 0f;
-                    }
-
-                    this.transform.position += castDirection;
-                }
-                else
-                {
-                    dist = Mathf.Max(hit.distance - this._slowDownAmount, 0f);
-                    dragVector = castDirection.normalized * dist;
-                    if (this._axisAlignEnum == AxisAlignEnum.HORIZONTAL)
-                    {
-                        dragVector.y = 0f;
-                        dragVector.z = 0f;
-                    }
-                    else if (this._axisAlignEnum == AxisAlignEnum.VERTICAL)
-                    {
-                        dragVector.x = 0f;
-                        dragVector.z = 0f;
-                    }
-
-                    this.transform.position += dragVector;
-                }
-            }
-
-            var gm = GridManager.Instance;
-            var dragPos = gm.TileContainer.InverseTransformPoint(this.BottomLeftTransform.position);
-            var tileYX = gm.GetNearestTileYX(dragPos);
-
-            // Figure out if we are hovering over the grid and highlight tiles
-            if (tileYX != s_lastDragTileYX)
-            {
-                gm.HighlightBackgroundTilesForTile(this, tileYX);
-                s_lastDragTileYX = tileYX;
             }
         }
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            if (!this.CanMove)
+            if (CurrentDraggedTile != this || s_currentPointerId != eventData.pointerId)
             {
                 return;
             }
 
-            if (CurrentDraggedTile != null && s_currentPointerId == eventData.pointerId)
+            SoundManager.Instance.PlayAudioPlaybackInfoAsync(this.ReleaseSfx, false, Vector3.zero).Forget();
+            this.ForceSnapToGrid();
+            this.TryPunchTile().Forget();
+            if (this._partner)
             {
-                SoundManager.Instance.PlayAudioPlaybackInfoAsync(this.ReleaseSfx, false, Vector3.zero).Forget();
-
-                this.TryPunchTile().Forget();
-
-                CurrentDraggedTile = null;
-                GridManager.Instance.ToggleDropColor(this.TileColor, false);
-                s_currentPointerId = InvalidPointerId;
-                this._hasStartedDragging = false;
-                this._currentEventData = null;
-
-                var gm = GridManager.Instance;
-                var dragPos = gm.TileContainer.InverseTransformPoint(this.BottomLeftTransform.position);
-                var tileYX = gm.GetNearestTileYX(dragPos);
-
-                gm.ResetHighlightsForAllTiles();
-
-                gm.SnapToGrid(this, tileYX);
+                this._partner.TryPunchTile().Forget();
             }
         }
 
-        // Converts a drag position to where a BathSlideTile would be in the world
         private Vector3 GetWorldPosition(PointerEventData eventData)
         {
             var mainCam = Camera.main;
             var plane = new Plane(Vector3.back, this.transform.position);
             var ray = mainCam.ScreenPointToRay(eventData.position);
-            plane.Raycast(ray, out var dist);
-            return ray.GetPoint(dist);
+            plane.Raycast(ray, out var distance);
+            return ray.GetPoint(distance);
         }
 
         public void ForceSnapToGrid()
         {
+            if (this._partner && CurrentDraggedTile == this._partner)
+            {
+                this._partner.ForceSnapToGrid();
+                return;
+            }
+
+            var grid = GridManager.Instance;
+            var cell = this.GetAnchor(grid);
+            var partner = this._partner;
+            grid.SnapToGrid(this, cell);
+            if (partner)
+            {
+                grid.SnapToGrid(partner, cell + this._partnerOffset);
+            }
+
+            if (CurrentDraggedTile != this)
+            {
+                return;
+            }
+
+            this.StopDrag();
+            grid.ResetHighlightsForAllTiles();
+
+            // A quick release can snap a dog under a bath between physics ticks.
+            // Resolve both footprints even if the first collection breaks the link.
+            this.CollectAtAnchor(grid, cell);
+            if (partner)
+            {
+                partner.CollectAtAnchor(grid, cell + this._partnerOffset);
+            }
+        }
+
+        private void CollectAtAnchor(GridManager grid, Vector2Int anchor)
+        {
+            for (var y = 0; y < this.TileShape.Height && this.CanDropIn; y++)
+            {
+                for (var x = 0; x < this.TileShape.Width && this.CanDropIn; x++)
+                {
+                    if (this.TileShape[y][x] && grid.AnimalDropPositionDict.TryGetValue(anchor + new Vector2Int(x, y), out var dog))
+                    {
+                        dog.Drop(this).Forget();
+                    }
+                }
+            }
+        }
+
+        private void StopDrag()
+        {
             CurrentDraggedTile = null;
             s_currentPointerId = InvalidPointerId;
             this._hasStartedDragging = false;
-            this._currentEventData = null; 
-
-            var gm = GridManager.Instance;
-            var dragPos = gm.TileContainer.InverseTransformPoint(this.BottomLeftTransform.position);
-            var tileYX = gm.GetNearestTileYX(dragPos);
-
-            gm.SnapToGrid(this, tileYX);
+            this._currentEventData = null;
+            if (GridManager.Instance)
+            {
+                this.ToggleDrops(false);
+            }
         }
-
-        //public void ToggleDrag(bool toggle)
-        //{
-        //    foreach (var myCollider in this._myColliders)
-        //    {
-        //        myCollider.enabled = toggle;
-        //    }
-        //}
 
         public void HandleAnimalDropped()
         {
@@ -476,9 +491,8 @@ namespace ProjectRuntime.Gameplay
 
             if (this._dropsLeft == 0)
             {
-                s_currentPointerId = InvalidPointerId;
                 this.ForceSnapToGrid();
-                GridManager.Instance.ToggleDropColor(this.TileColor, false);
+                this.Unlink();
                 GridManager.Instance.OnBathTileComplete();
 
                 this.HandleDestroyTile().Forget();
@@ -588,20 +602,23 @@ namespace ProjectRuntime.Gameplay
             Destroy(this.gameObject);
         }
 
-        private void ForceStopDrag()
+        private void OnDisable()
         {
             if (CurrentDraggedTile == this)
             {
-                CurrentDraggedTile = null;
-                s_currentPointerId = InvalidPointerId;
+                this.StopDrag();
+            }
+            this.Unlink();
+            if (GridManager.Instance)
+            {
+                GridManager.Instance.OnBathTileCompleted -= this.OnBathTileCompleted;
             }
         }
 
         private void OnApplicationFocus(bool focus)
         {
-            if (!focus)
+            if (!focus && CurrentDraggedTile == this)
             {
-                this.ForceStopDrag();
                 this.ForceSnapToGrid();
             }
         }
@@ -617,10 +634,12 @@ namespace ProjectRuntime.Gameplay
             {
                 this._isPunching = true;
 
-                // Punch animation on move
-                await this.transform.DOPunchScale(Vector3.one * 0.05f, 0.1f);
+                // Keep the collision footprint and snap anchor stable during the punch.
+                var visual = this.SpriteRenderer.transform;
+                var scale = visual.localScale;
+                await visual.DOPunchScale(Vector3.one * 0.05f, 0.1f);
                 if (!this) return;
-                this.transform.localScale = Vector3.one;
+                visual.localScale = scale;
 
                 this._isPunching = false;
             }

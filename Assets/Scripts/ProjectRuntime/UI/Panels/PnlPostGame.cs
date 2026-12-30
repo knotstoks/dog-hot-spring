@@ -75,8 +75,10 @@ namespace ProjectRuntime.UI.Panels
                 usdm.SetCurrentWorldProgress(currentLevel);
                 AchievementManager.Instance.ReachLevelComplete(currentLevel);
             }
-            this._willShowCinematic = currentLevel % 10 == 0
-            && !usdm.HasSeenStory(currentLevel / 10 + 1);
+            var nextStory = currentLevel / 10 + 1;
+            this._willShowCinematic = currentLevel % 10 == 0 && DStory.GetDataById(nextStory).HasValue
+                && !usdm.HasSeenStory(nextStory);
+            this.NextStageButton.gameObject.SetActive(DWorld.GetDataById(currentLevel + 1).HasValue);
 
             this.NormalButtonParent.SetActive(false);
             this.CinematicNextButton.gameObject.SetActive(false);

@@ -65,7 +65,6 @@ namespace ProjectRuntime.Gameplay
 
             if (other.gameObject.layer == LayerMask.NameToLayer("Tiles"))
             {
-                this._isDropping = true;
                 var bathSlideTile = other.GetComponentInParent<BathSlideTile>();
                 this.Drop(bathSlideTile).Forget();
             }
@@ -73,23 +72,18 @@ namespace ProjectRuntime.Gameplay
 
         public async UniTaskVoid Drop(BathSlideTile bathSlideTile)
         {
-            if (bathSlideTile == null)
+            if (this._isDropping || !bathSlideTile || !bathSlideTile.CanDropIn || bathSlideTile.TileColor != this.TileColor)
             {
-                Debug.Log("Hey wtf");
                 return;
             }
 
-            if (!bathSlideTile.CanDropIn)
-            {
-                this._isDropping = false;
-                return;
-            }
-
-            // Communicate with Tile that it has dropped instantly
-            bathSlideTile.HandleAnimalDropped();
-
-            // Remove immediately to prevent leaving and entering square bug
+            // Remove before notifying the bath. Completing a pair can snap the
+            // other bath onto its own dog in the same physics tick.
+            this._isDropping = true;
+            this.BlockingCollider.enabled = false;
+            this.AnimalCollider.enabled = false;
             GridManager.Instance.DeregisterAnimalDrop(this);
+            bathSlideTile.HandleAnimalDropped();
 
             // Animate transition
             this.Animator.Play($"{this.TileColor.ToString().ToLowerInvariant()}_transition", 0, 0f);
