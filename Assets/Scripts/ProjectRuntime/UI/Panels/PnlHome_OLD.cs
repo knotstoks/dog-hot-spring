@@ -15,7 +15,7 @@ namespace ProjectRuntime.UI.Panels
 {
     public class PnlHome_OLD : MonoBehaviour
     {
-        public static PnlHome Instance { get; private set; }
+        public static PnlHome_OLD Instance { get; private set; }
 
         // This is 0-indexed
         public static int AreaToTransition { get; set; } = -1;

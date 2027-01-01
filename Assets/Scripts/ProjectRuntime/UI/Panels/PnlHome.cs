@@ -1,13 +1,10 @@
-using System.Collections.Generic;
 using BroccoliBunnyStudios.Extensions;
 using BroccoliBunnyStudios.Managers;
 using BroccoliBunnyStudios.Panel;
 using BroccoliBunnyStudios.Sound;
-using Cinemachine;
 using Cysharp.Threading.Tasks;
-using DG.Tweening;
 using ProjectRuntime.Managers;
-using TMPro;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -24,21 +21,19 @@ namespace ProjectRuntime.UI.Panels
         private GameObject PanelParent { get; set; }
 
         [field: SerializeField]
+        private RectTransform LevelSelectButtonsParentRT { get; set; }
+
+        [field: SerializeField]
         private Button SettingsButton { get; set; }
 
-        [field: SerializeField]
-        private List<Button> LevelSelectButtons { get; set; }
-
-        [field: SerializeField, Header("Button Sprites")]
-        private Sprite ActiveButtonSprite { get; set; }
-
-        [field: SerializeField]
-        private Sprite InactiveButtonSprite { get; set; }
+        [field: SerializeField, Header("Prefabs")]
+        private UILevelSelectButton UILevelSelectButtonPrefab { get; set; }
 
         [field: SerializeField, Header("Sfxes")]
         private AudioPlaybackInfo ButtonClickSfx { get; set; }
 
         // Internal Variables
+        public List<UILevelSelectButton> LevelSelectButtons { get; private set; }
         private int _numberOfWorlds;
         private bool _isTransitioningScene;
 
@@ -55,16 +50,8 @@ namespace ProjectRuntime.UI.Panels
                 Debug.LogError("There are 2 or more PnlHomes in the scene");
             }
 
-            //this._numberOfWorlds = DWorld.GetAllData().Data.Count;
-            //this.SettingsButton.OnClick(() => this.OnSettingsButtonClick().Forget());
-            //for (var i = 0; i < this.LevelSelectButtons.Count; i++)
-            //{
-            //    var temp = i + 1; // Neccessary to create temp variable for the closure function
-            //    this.LevelSelectButtons[i].OnClick(() => this.OnLevelSelectButtonClick(temp).Forget());
-            //}
-            //this.PreviousAreaButton.OnClick(() => this.OnPreviousAreaButtonClick().Forget());
-            //this.NextAreaButton.OnClick(() => this.OnNextAreaButtonClick().Forget());
-            //this.CinematicButton.OnClick(() => this.OnCinematicButtonClick().Forget());
+            this._numberOfWorlds = DWorld.GetAllData().Data.Count;
+            this.SettingsButton.OnClick(() => this.OnSettingsButtonClick().Forget());
         }
 
         private void Start()
@@ -79,8 +66,31 @@ namespace ProjectRuntime.UI.Panels
 
         private async UniTaskVoid Init()
         {
-            var currentLevelProgress = UserSaveDataManager.Instance.GetCurrentWorldProgress();
-            Debug.Log($"Loading current save world level: {currentLevelProgress}");
+            this.LevelSelectButtons = new();
+            for (var i = 0; i < this._numberOfWorlds; i++)
+            {
+                var levelSelectButton = Instantiate(this.UILevelSelectButtonPrefab, this.LevelSelectButtonsParentRT);
+                var temp = i + 1; // Neccessary to create temp variable for the closure function
+                levelSelectButton.Init(temp);
+                levelSelectButton.Button.OnClick(() => this.OnLevelSelectButtonClick(temp).Forget());
+                this.LevelSelectButtons.Add(levelSelectButton);
+            }
+
+            this.OnUserProgressModified();
+
+            PanelManager.Instance.FadeFromBlack().Forget();
+        }
+
+        private void OnUserProgressModified()
+        {
+            var currentProgress = UserSaveDataManager.Instance.GetCurrentWorldProgress();
+            currentProgress = Mathf.Min(currentProgress, 100); // Hardcoded to max level 100
+            Debug.Log($"Loading current save world level: {currentProgress}");
+
+            foreach (var levelSelectButton in this.LevelSelectButtons)
+            {
+                levelSelectButton.RefreshUI(currentProgress);
+            }
         }
 
         #region Button Click
@@ -102,6 +112,22 @@ namespace ProjectRuntime.UI.Panels
             this._isTransitioningScene = false;
         }
 
+        public async UniTaskVoid OnLevelSelectButtonClick(int level)
+        {
+            if (this._isTransitioningScene)
+            {
+                return;
+            }
+            this._isTransitioningScene = true;
+            SoundManager.Instance.PlayAudioPlaybackInfoAsync(this.ButtonClickSfx, false, Vector3.zero).Forget();
+
+            BattleManager.LevelIdToLoad = level;
+
+            await PanelManager.Instance.FadeToBlackAsync();
+            if (!this) return;
+
+            SceneManager.Instance.LoadSceneAsync("ScGame").Forget();
+        }
         #endregion
     }
 }
