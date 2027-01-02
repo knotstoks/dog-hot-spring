@@ -22,6 +22,8 @@ MonoBehaviour:
     <Value>k__BackingField: Credits
   - <Key>k__BackingField: LOC_QUIT
     <Value>k__BackingField: Quit
+  - <Key>k__BackingField: LOC_LEVELS
+    <Value>k__BackingField: Levels
   - <Key>k__BackingField: LOC_WATCH_CINE
     <Value>k__BackingField: Experience the Story!
   - <Key>k__BackingField: LOC_NEXT_STAGE
@@ -38,21 +40,21 @@ MonoBehaviour:
   - <Key>k__BackingField: LOC_TUTORIAL_QUEUE_HEADER
     <Value>k__BackingField: Time to Queue
   - <Key>k__BackingField: LOC_TUTORIAL_QUEUE_PROMPT
-    <Value>k__BackingField: Animals will jump in the same coloured baths if placed
+    <Value>k__BackingField: Animals will jump in the same coloured Baths if placed
       in front of them!
   - <Key>k__BackingField: LOC_TUTORIAL_ICE_HEADER
     <Value>k__BackingField: Winter sure is cold!
   - <Key>k__BackingField: LOC_TUTORIAL_ICE_PROMPT
-    <Value>k__BackingField: Complete baths to unfreeze the frozen ones!
+    <Value>k__BackingField: Complete Baths to unfreeze the frozen ones!
   - <Key>k__BackingField: LOC_TUTORIAL_EMPTY_HEADER
-    <Value>k__BackingField: Bath's not ready yet!
+    <Value>k__BackingField: Where's the water?
   - <Key>k__BackingField: LOC_TUTORIAL_EMPTY_PROMPT
-    <Value>k__BackingField: Animals can't drop in empty baths but they can still
+    <Value>k__BackingField: Animals can't drop in empty Baths but they can still
       slide around!
   - <Key>k__BackingField: LOC_TUTORIAL_FOG_HEADER
     <Value>k__BackingField: Can't see through the fog
   - <Key>k__BackingField: LOC_TUTORIAL_FOG_PROMPT
-    <Value>k__BackingField: Complete baths to clear up the fog! Fog tiles can still
+    <Value>k__BackingField: Complete Baths to clear up the fog! Fog tiles can still
       slide around!
   - <Key>k__BackingField: LOC_OKAY
     <Value>k__BackingField: Okay

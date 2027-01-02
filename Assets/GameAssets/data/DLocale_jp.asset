@@ -22,6 +22,8 @@ MonoBehaviour:
     <Value>k__BackingField: "\u30AF\u30EC\u30B8\u30C3\u30C8"
   - <Key>k__BackingField: LOC_QUIT
     <Value>k__BackingField: "\u3084\u3081\u308B"
+  - <Key>k__BackingField: LOC_LEVELS
+    <Value>k__BackingField: "\u30EC\u30D9\u30EB"
   - <Key>k__BackingField: LOC_WATCH_CINE
     <Value>k__BackingField: "\u7269\u8A9E\u3092\u4F53\u9A13\u3057\u3088\u3046"
   - <Key>k__BackingField: LOC_NEXT_STAGE

@@ -6,6 +6,9 @@ namespace ProjectRuntime.UI
 {
     public class UILevelSelectButton : MonoBehaviour
     {
+        [field: SerializeField, Header("Scene References")]
+        private Image FrameImage { get; set; }
+
         [field: SerializeField]
         public Button Button { get; private set; }
 
@@ -14,6 +17,12 @@ namespace ProjectRuntime.UI
 
         [field: SerializeField]
         private GameObject LockIconObject { get; set; }
+
+        [field: SerializeField, Header("Sprites")]
+        private Sprite LockedFrame { get; set; }
+
+        [field: SerializeField]
+        private Sprite UnlockedFrame { get; set; }
 
         private int _level;
 
@@ -27,6 +36,8 @@ namespace ProjectRuntime.UI
         public void RefreshUI(int currentProgress)
         {
             var isUnlocked = currentProgress >= this._level;
+            this.FrameImage.sprite = isUnlocked && currentProgress > this._level
+                ? this.UnlockedFrame : this.LockedFrame;
             this.Button.interactable = isUnlocked;
             this.LevelTMP.gameObject.SetActive(isUnlocked);
             this.LockIconObject.SetActive(!isUnlocked);

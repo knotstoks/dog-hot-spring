@@ -271,9 +271,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 66d1277c933358a4784558a523ef1155, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  <FrameImage>k__BackingField: {fileID: 1332303617427524332}
   <Button>k__BackingField: {fileID: 1011038652354370651}
   <LevelTMP>k__BackingField: {fileID: 7205874035947446711}
   <LockIconObject>k__BackingField: {fileID: 5984618779569546307}
+  <LockedFrame>k__BackingField: {fileID: 21300000, guid: 1c1adbd961cc38945ad5053a5985d4a9, type: 3}
+  <UnlockedFrame>k__BackingField: {fileID: 21300000, guid: 93090bb4c252e704ba8876e2bfb200f4, type: 3}
 --- !u!114 &1332303617427524332
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -294,7 +297,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 93090bb4c252e704ba8876e2bfb200f4, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 1c1adbd961cc38945ad5053a5985d4a9, type: 3}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1

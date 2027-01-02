@@ -18,10 +18,19 @@ namespace ProjectRuntime.UI.Panels
         public static int AreaToTransition { get; set; } = -1;
 
         [field: SerializeField, Header("Scene References")]
-        private GameObject PanelParent { get; set; }
+        private GameObject LevelsParent { get; set; }
+
+        [field: SerializeField]
+        private GameObject CinematicsParent { get; set; }
 
         [field: SerializeField]
         private RectTransform LevelSelectButtonsParentRT { get; set; }
+
+        [field: SerializeField]
+        private Button LevelsButton { get; set; }
+
+        [field: SerializeField]
+        private Button CinematicsButton { get; set; }
 
         [field: SerializeField]
         private Button SettingsButton { get; set; }
@@ -50,7 +59,12 @@ namespace ProjectRuntime.UI.Panels
                 Debug.LogError("There are 2 or more PnlHomes in the scene");
             }
 
+            this.LevelsParent.SetActive(true);
+            this.CinematicsParent.SetActive(false);
+
             this._numberOfWorlds = DWorld.GetAllData().Data.Count;
+            this.LevelsButton.OnClick(this.OnLevelsButtonClick);
+            this.CinematicsButton.OnClick(this.OnCinematicsButtonClick);
             this.SettingsButton.OnClick(() => this.OnSettingsButtonClick().Forget());
         }
 
@@ -127,6 +141,30 @@ namespace ProjectRuntime.UI.Panels
             if (!this) return;
 
             SceneManager.Instance.LoadSceneAsync("ScGame").Forget();
+        }
+
+        private void OnLevelsButtonClick()
+        {
+            if (this._isTransitioningScene)
+            {
+                return;
+            }
+            SoundManager.Instance.PlayAudioPlaybackInfoAsync(this.ButtonClickSfx, false, Vector3.zero).Forget();
+
+            this.CinematicsParent.SetActive(false);
+            this.LevelsParent.SetActive(true);
+        }
+
+        private void OnCinematicsButtonClick()
+        {
+            if (this._isTransitioningScene)
+            {
+                return;
+            }
+            SoundManager.Instance.PlayAudioPlaybackInfoAsync(this.ButtonClickSfx, false, Vector3.zero).Forget();
+
+            this.LevelsParent.SetActive(false);
+            this.CinematicsParent.SetActive(true);
         }
         #endregion
     }
